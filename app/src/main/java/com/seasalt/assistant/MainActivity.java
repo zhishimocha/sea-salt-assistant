@@ -1,0 +1,17 @@
+package com.seasalt.assistant;
+import android.app.*;import android.os.*;import android.content.*;import android.graphics.Color;import android.provider.Settings;import android.view.*;import android.widget.*;import org.json.*;import java.io.*;import java.nio.charset.StandardCharsets;import java.util.Locale;
+public class MainActivity extends Activity {
+ private static final int EXPORT=100;private String exportPayload="";private LinearLayout layout;
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.rgb(229,241,250));getWindow().setNavigationBarColor(Color.rgb(255,249,238));show();}
+ @Override public void onResume(){super.onResume();show();}
+ private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
+ private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.rgb(82,104,128));t.setPadding(dp(8),dp(6),dp(8),dp(6));return t;}
+ private void button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->action.run());layout.addView(b);}
+ private void show(){ScrollView scroll=new ScrollView(this);layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(18),dp(30),dp(18),dp(24));layout.setBackgroundColor(Color.rgb(229,241,250));scroll.addView(layout);setContentView(scroll);
+ layout.addView(text("海盐助手 · 0.1",23));boolean enabled=String.valueOf(Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners")).contains(getPackageName()+"/");layout.addView(text(enabled?"通知读取权限已开启":"尚未开启通知读取权限",14));button("授权通知读取",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));layout.addView(text("只尝试识别指定支付应用的明确支出通知；时间为通知到达时间。未提供的付款方式或商户显示未知。不会自动入账。",13));button("刷新待确认账单",this::show);
+ JSONArray a=QueueStore.read(this);layout.addView(text("待确认账单 · "+a.length()+" 笔",18));button("导出待确认账单 JSON",()->export(a));for(int i=a.length()-1;i>=0;i--){JSONObject r=a.optJSONObject(i);if(r==null)continue;TextView card=text(String.format(Locale.CHINA,"¥%.2f  ·  %s\n%s %s\n付款方式：%s\n商户：%s",r.optLong("amountCents")/100.0,r.optString("platform"),r.optString("date"),r.optString("time"),unknown(r.optString("method")),unknown(r.optString("merchant"))),15);card.setBackgroundColor(Color.rgb(255,249,238));layout.addView(card);String id=r.optString("id");button("忽略 / 删除这条待确认记录",()->new AlertDialog.Builder(this).setMessage("删除此待确认记录？不会影响海盐记账。 ").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{QueueStore.remove(this,id);show();}).show());}
+ }
+ private String unknown(String s){return s.isEmpty()?"未知":s;}
+ private void export(JSONArray a){try{JSONObject obj=new JSONObject();obj.put("format","sea-salt-pending-v1");obj.put("transactions",a);exportPayload=obj.toString();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"海盐待确认账单.json");startActivityForResult(i,EXPORT);}catch(Exception e){Toast.makeText(this,"导出失败",Toast.LENGTH_SHORT).show();}}
+ @Override protected void onActivityResult(int req,int res,Intent i){super.onActivityResult(req,res,i);if(req==EXPORT&&res==RESULT_OK&&i!=null){try(OutputStream out=getContentResolver().openOutputStream(i.getData())){out.write(exportPayload.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"已导出，原待确认记录保留",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"导出失败",Toast.LENGTH_SHORT).show();}}}
+}
